@@ -18,7 +18,7 @@ portál [tngsmart.cz](https://tngsmart.cz). Vzniklo reverse-engineeringem provoz
 | **Ekvitermní režim a uživatelská křivka** | ✅ |
 | **Režim Dovolená + vlastní Lovelace karta** | ✅ |
 | **Lokální čtení + Cloud ovládání (`local_read_cloud_write`)** | ✅ |
-| **Lokální ovládání (`hybrid`, `local_offline`)** | 🚧 (work in progress — čtení funguje, lokální zápis zatím ne) |
+| **Lokální ovládání (`hybrid`, `local_offline`)** | ✅ |
 
 ## Entity (na každé čerpadlo)
 
@@ -51,8 +51,8 @@ a vyber jeden ze čtyř režimů (lze kdykoliv přepnout v *Konfigurovat*):
 
 1. **`cloud`** — stávající režim přes webový portál `tngsmart.cz` (vyžaduje jméno a heslo).
 2. **`local_read_cloud_write` (Lokální čtení + Cloud ovládání)** — minutové stavy (včetně frekvence kompresoru a provozních teplot `op_temp_1..4`) čte lokálně přímo z čerpadla a pasivně je přeposílá na `cloud_ip` (`81.2.194.227`), zatímco příkazy do čerpadla zapisuje spolehlivě přes cloudové API `tngsmart.cz`. Pokud je `tngsmart.cz` v lokálním DNS přesměrován na HA globálně pro celou síť, nech zapnuté **`enable_https_relay: true`** (vyžaduje volný port `443` na hostiteli HA, aby odchozí HTTPS požadavky do `tngsmart.cz` i prohlížeč dál fungovaly), případně přesměruj DNS záznam jen pro MAC čerpadla.
-3. **`hybrid` (Local-First Proxy) — work in progress** — experimentální lokální proxy; lokální čtení funguje, ale lokální zápis příkazů do čerpadla zatím není plně funkční (po výběru vyžaduje potvrzení varování v UI).
-4. **`local_offline` (Lokální offline) — work in progress** — experimentální 100 % lokální provoz bez přístupu k internetu; čtení funguje, lokální zápis příkazů zatím nefunguje (po výběru vyžaduje potvrzení varování v UI).
+3. **`hybrid` (Local-First Proxy)** — čtení i ovládání z HA běží plně lokálně přes 130B binární protokol; když z HA nečeká žádný lokální příkaz, pasivně přepošle rámec na explicitní `cloud_ip` (`81.2.194.227`, s hlavičkou `Host: tngsmart.cz`, bez DNS překladu). Při výpadku internetu plynule funguje dál lokálně.
+4. **`local_offline` (Lokální offline)** — 100 % lokální čtení i ovládání bez přístupu k internetu a bez zadávání hesla k `tngsmart.cz`.
 
 ### Nasazení lokálního režimu (Docker + Pi-hole)
 

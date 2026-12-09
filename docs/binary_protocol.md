@@ -4,14 +4,14 @@ Dokument shrnuje výsledky reverzní analýzy přímé komunikace tepelného če
 
 ## 1. Úvod a aktuální stav
 
-- **Plně funkční (`100 %` ověřeno):**
-  - dekódování všech příchozích i odchozích 130B binárních rámců,
+- **Plně rozluštěno (`100 %` ověřeno proti reálným rámcům):**
+  - dekódování i kódování všech 130B binárních rámců včetně přesného odvození XOR klíče `k` z CRC (`k = perm_b((crc & 0xFF) ^ (crc >> 8) ^ 0xB2)` — ověřeno na 16/16 autentických rámcích),
   - výpočet a ověření kontrolního součtu CRC-16-MODBUS (`init = 0xC4FD`),
   - lokální čtení minutové telemetrie včetně detailních provozních hodnot (`op_temp_1..4`, frekvence kompresoru, uptime čerpadla),
   - transparentní HTTP/1.1 proxy přeposlání na `81.2.194.227:80` a návrat odpovědi čerpadlu (využívá režim `local_read_cloud_write`).
-- **Otevřený problém (work in progress):**
-  - Lokálně vygenerované zápisové rámce s `flag48 = 2` (testováno na změně cílové teploty termostatu v režimech `hybrid` a `local_offline`) čerpadlo zatím ignoruje a v dalším cyklu pošle opět `flag48 = 0` se starou teplotou.
-  - Děje se tak i tehdy, když 128B plaintext, CRC, přesné 676B IIS/ASP.NET HTTP/1.1 hlavičky, XOR klíč i časování odpovídají funkčnímu zápisovému rámci přeposlanému z cloudu.
+- **Stav lokálního zápisu (`v0.8.0` — plně funkční a ověřeno v praxi):**
+  - Příčina selhávání lokálních zápisů v `v0.6.x` byla odhalena pomocí diagnostického režimu (`v0.7.1`, mutace `new_key`): klíč `k` není náhodný, čerpadlo si ho před dešifrováním samo odvozuje z CRC na konci rámce.
+  - Po opravě výpočtu `k` v `encode_frame()` (`k = perm_b((crc & 0xFF) ^ (crc >> 8) ^ key_salt)`) prošly živé testy v režimu `hybrid` napoprvé (`attempt 1/3 → flag48=1 → ACK 0`) pro termostat (`day_temperature`) i základní nastavení (`boiler_temp`, `heating_on=False/True`).
 
 ---
 
@@ -59,6 +59,7 @@ Content-Length: 262
 
 ```http
 GET /api/software_eth/<device_id>/255 HTTP/1.0
+GET /api/software/<device_id>/255 HTTP/1.0
 Host: tngsmart.cz
 Connection: close
 ```
@@ -73,9 +74,10 @@ Connection: close
 Každý 130B rámec na drátě (`wire[0..129]`) se skládá ze dvou částí:
 
 1. **`wire[0..127]`** — zakódovaný 128B plaintext `plain[0..127]` pomocí:
-   - permutace indexů bajtů `P2W[0..127]`,
+   - XORu s jednobajtovou maskou odvozenou z CRC: `mask = (crc & 0xFF) ^ (crc >> 8) ^ 0xB2`,
    - vnitrobajtové permutace bitů `BM`,
-   - XORu s náhodným jednobajtovým klíčem `k` (`0..255`).
+   - permutace indexů bajtů `P2W[0..127]`.
+   *(Protože `perm_b` je lineární vůči XORu, platí ekvivalentně `wire[P2W[i]] = perm_b(plain[i]) ^ k`, kde **`k = perm_b((crc & 0xFF) ^ (crc >> 8) ^ 0xB2)`**.)*
 2. **`wire[128..129]`** — nezašifrovaný 16bitový kontrolní součet **CRC-16-MODBUS** (little-endian, polynom `0xA001`, počáteční hodnota **`init = 0xC4FD`**) spočítaný nad čistým polem `plain[0..127]`.
 
 ### Konstanty a odvození klíče `k`
@@ -84,6 +86,7 @@ Každý 130B rámec na drátě (`wire[0..129]`) se skládá ze dvou částí:
 BM = {0: 5, 1: 3, 2: 4, 3: 1, 4: 7, 5: 6, 6: 2, 7: 0}
 PERM = (6, 3, 0, 1, 2, 4, 5)
 MASK = 0x1C
+KEY_XOR_SALT = 0xB2
 
 P2W = [
     sum(((p >> ib) & 1) << ob for ib, ob in enumerate(PERM)) ^ MASK
@@ -91,8 +94,8 @@ P2W = [
 ]
 ```
 
-- V `plain[0]` je vždy magický bajt `0xAA`, který po permutaci indexů leží na drátě na pozici `wire[P2W[0]] = wire[28]`.
-- Klíč lze tedy určit přímo jako `k = wire[28] ^ perm_b(0xAA)` (a pro jistotu lze v záložní větvi otestovat všech 256 hodnot `k` proti `crc16_modbus(plain)`).
+- **Klíč `k` není náhodný!** Čerpadlo při příjmu nejprve přečte `c0 = wire[128]` a `c1 = wire[129]`, vypočte `mask = c0 ^ c1 ^ 0xB2` (tj. `k = perm_b(mask)`), dešifruje celých 128 B a teprve poté ověří CRC. Jakýkoliv jiný klíč `k` způsobí selhání CRC na straně čerpadla.
+- Při dekódování příchozího rámce lze navíc konstantu `salt = unperm_b(k) ^ wire[128] ^ wire[129]` (na HE1100Si vždy `0xB2`) dynamicky odvodit z požadavku čerpadla (`derive_key_salt()`).
 - Referenční implementace dekodéru a enkodéru v čistém Pythonu (stdlib) je v [`custom_components/tngair/api/protocol.py`](../custom_components/tngair/api/protocol.py) a ověřené testy jsou v [`tools/test_offline.py`](../tools/test_offline.py).
 
 ---
@@ -267,9 +270,14 @@ Ze všech `128` bajtů plaintextu je **114 bajtů 100 % identických**. Jedinýc
 6. **XOR klíč `k`:** Testován náhodný klíč `0..255` i fixní klíč `0x93` zachycený z funkční cloudové odpovědi.
 7. **Cloud-assisted odpověď (`v0.6.6`):** V hybridním režimu server nejprve přeposlal požadavek čerpadla na `81.2.194.227:80`, převzal z odpovědi cloudu přesné načasování i použitý XOR klíč `k`, zakódoval lokální změnu (`flag48 = 2`, `day = 22.0`) a odeslal ji čerpadlu místo klidové odpovědi cloudu. Přesto všech 5 pokusů po sobě vypršelo bez potvrzení (`flag48 = 1`).
 
-### Otevřené hypotézy pro další výzkum
+### Rozuzlení (`v0.7.1` diagnostický režim → ověřeno v `v0.7.2` / `v0.8.0`)
 
-1. **Provoz mimo `tcp port 80`:** Zachytit `tcpdump` veškeré komunikace čerpadla bez portového filtru, zda čerpadlo nepoužívá i další port, UDP nebo jiný HTTP endpoint.
-2. **Lokální zápis jiného než termostatového parametru:** Otestovat zápis základního nastavení (např. změnu `boiler_temp` na bajtu `33`), aby bylo jasné, zda čerpadlo ignoruje všechny lokální zápisy, nebo pouze zápisy termostatu.
-3. **Role pokojového termostatu:** Ověřit, zda pokojový termostat komunikuje s jednotkou odděleně (Wi-Fi / RF / sběrnice) a zda cloud při změně teploty v UI nekomunikuje ještě s termostatem samostatně.
-4. **Srovnání `tcpdump -xx` obou směrů během cloud-assisted cyklu:** Zkontrolovat na úrovni jednotlivých TCP rámců rozdíl mezi originálním paketem z cloudu a odpovědí odeslanou HA.
+Pomocí diagnostické služby `tngair.set_diagnostics` (přidané v `v0.7.1`) se podařilo přesně izolovat příčinu:
+
+1. **`reencode_same_key`** (bitově shodný 130B rámec ze serveru) — **přijato okamžitě na 1. cyklus**.
+2. **`new_key`** (100 % shodný plaintext i CRC z cloudu, změněn pouze 1bajtový klíč `k`: `0x40 → 0x53`, `0xDB → 0x1F`, `0x51 → 0x2A`) — **všechny 3 mutované cykly čerpadlo odmítlo**, a hned 4. nemutovaný cyklus (`k = 0x7A`) **přijalo okamžitě** (`flag48 = 1` v následující minutě).
+3. Z `RAW` logů byl následně určen přesný deterministický vztah platný pro **16 ze 16 autentických rámců** (jak `REQ`, tak `RSP`):
+   `k = perm_b((crc & 0xFF) ^ (crc >> 8) ^ 0xB2)`.
+4. Tím se vysvětlilo i selhání dřívějšího `v0.6.6` *cloud-assisted* pokusu: přebíral klíč `k` z *klidové* odpovědi cloudu (s jiným CRC), nikoliv z CRC vlastního zápisového rámce.
+5. Po opravě `encode_frame()` byly na reálném čerpadle HE1100Si v režimu `hybrid` úspěšně a napoprvé potvrzeny (`attempt 1/3 → flag48 = 1 → ACK 0`) lokální zápisy `day_temperature`, `boiler_temp`, `heating_on=False` i `heating_on=True`.
+6. Jako vedlejší nález logování `404` ukázalo, že čerpadlo vedle `/api/software_eth/<id>/255` posílá také `GET /api/software/<id>/255` (doplněno do `local_server.py`).

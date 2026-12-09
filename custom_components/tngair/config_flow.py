@@ -24,7 +24,6 @@ from homeassistant.helpers.selector import (
 
 from .api import TngAirAuthError, TngAirClient, TngAirError
 from .const import (
-    CONF_ACKNOWLEDGE_WIP,
     CONF_CLOUD_IP,
     CONF_CONNECTION_MODE,
     CONF_ENABLE_HTTPS_RELAY,
@@ -46,7 +45,6 @@ from .const import (
     MODE_HYBRID,
     MODE_LOCAL_OFFLINE,
     MODE_LOCAL_READ_CLOUD_WRITE,
-    WIP_MODES,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -91,11 +89,6 @@ def _local_schema(
         fields[vol.Required(CONF_CLOUD_IP, default=cloud_ip)] = str
     fields[vol.Required(CONF_ENABLE_HTTPS_RELAY, default=https_relay)] = bool
     return vol.Schema(fields)
-
-
-def _wip_warning_schema() -> vol.Schema:
-    """Return mandatory confirmation checkbox schema for WIP local-write modes."""
-    return vol.Schema({vol.Required(CONF_ACKNOWLEDGE_WIP, default=False): bool})
 
 
 def _local_read_cloud_write_schema(
@@ -174,8 +167,6 @@ class TngAirConfigFlow(ConfigFlow, domain=DOMAIN):
                 return await self.async_step_cloud()
             if self._selected_mode == MODE_LOCAL_READ_CLOUD_WRITE:
                 return await self.async_step_local_read_cloud_write()
-            if self._selected_mode in WIP_MODES:
-                return await self.async_step_wip_warning()
             return await self.async_step_local()
 
         schema = vol.Schema(
@@ -186,21 +177,6 @@ class TngAirConfigFlow(ConfigFlow, domain=DOMAIN):
             }
         )
         return self.async_show_form(step_id="user", data_schema=schema)
-
-    async def async_step_wip_warning(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Require explicit acknowledgement before configuring WIP modes."""
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            if user_input.get(CONF_ACKNOWLEDGE_WIP):
-                return await self.async_step_local()
-            errors[CONF_ACKNOWLEDGE_WIP] = "must_acknowledge"
-        return self.async_show_form(
-            step_id="wip_warning",
-            data_schema=_wip_warning_schema(),
-            errors=errors,
-        )
 
     async def async_step_local_read_cloud_write(
         self, user_input: dict[str, Any] | None = None
@@ -408,8 +384,6 @@ class TngAirOptionsFlow(OptionsFlow):
                 return await self.async_step_cloud()
             if self._selected_mode == MODE_LOCAL_READ_CLOUD_WRITE:
                 return await self.async_step_local_read_cloud_write()
-            if self._selected_mode in WIP_MODES:
-                return await self.async_step_wip_warning()
             return await self.async_step_local()
 
         schema = vol.Schema(
@@ -420,21 +394,6 @@ class TngAirOptionsFlow(OptionsFlow):
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)
-
-    async def async_step_wip_warning(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Require explicit acknowledgement before configuring WIP modes."""
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            if user_input.get(CONF_ACKNOWLEDGE_WIP):
-                return await self.async_step_local()
-            errors[CONF_ACKNOWLEDGE_WIP] = "must_acknowledge"
-        return self.async_show_form(
-            step_id="wip_warning",
-            data_schema=_wip_warning_schema(),
-            errors=errors,
-        )
 
     async def async_step_local_read_cloud_write(
         self, user_input: dict[str, Any] | None = None

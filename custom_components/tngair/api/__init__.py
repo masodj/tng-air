@@ -20,12 +20,15 @@ from .models import (
     interpolate_equitherm,
 )
 from .protocol import (
+    KEY_XOR_SALT,
     LocalCommand,
     LocalTelemetry,
     build_response_plain,
     crc16_modbus,
     decode_frame,
     decode_telemetry,
+    derive_key_salt,
+    derive_wire_key,
     encode_frame,
 )
 
@@ -39,12 +42,15 @@ __all__ = [
     "ThermostatSettings",
     "UserIdentity",
     "interpolate_equitherm",
+    "KEY_XOR_SALT",
     "LocalCommand",
     "LocalTelemetry",
     "build_response_plain",
     "crc16_modbus",
     "decode_frame",
     "decode_telemetry",
+    "derive_key_salt",
+    "derive_wire_key",
     "encode_frame",
     "TngAirAuthError",
     "TngAirClient",

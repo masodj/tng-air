@@ -17,6 +17,7 @@ from .models import BasicSettings, HeatPumpSnapshot, ThermostatSettings
 FRAME_LEN = 130
 PLAIN_LEN = 128
 MAGIC_BYTE = 0xAA
+KEY_XOR_SALT = 0xB2
 
 # Bit permutation & byte index permutation of the 130-byte wire frame.
 BM: dict[int, int] = {0: 5, 1: 3, 2: 4, 3: 1, 4: 7, 5: 6, 6: 2, 7: 0}
@@ -94,16 +95,35 @@ def decode_frame(raw: bytes) -> tuple[bytes, int]:
     raise ValueError(f"CRC mismatch (wire crc={crc_got:#06x})")
 
 
-def encode_frame(plain: bytes, k: int | None = None) -> bytes:
-    """Encode 128 plaintext bytes into a 130-byte wire frame with CRC."""
+def derive_key_salt(raw: bytes, k: int) -> int:
+    """Derive the XOR key salt from a decoded 130B wire frame (0xB2 on HE1100Si)."""
+    return unperm_b(k) ^ raw[128] ^ raw[129]
+
+
+def derive_wire_key(crc: int, salt: int = KEY_XOR_SALT) -> int:
+    """Derive the exact 1-byte wire XOR key expected by the heat pump from CRC."""
+    return perm_b((crc & 0xFF) ^ ((crc >> 8) & 0xFF) ^ salt)
+
+
+def encode_frame(
+    plain: bytes,
+    k: int | None = None,
+    *,
+    key_salt: int = KEY_XOR_SALT,
+) -> bytes:
+    """Encode 128 plaintext bytes into a 130-byte wire frame with CRC.
+
+    When ``k`` is omitted, derives the exact key expected by the heat pump from
+    the frame's CRC: ``k = perm_b((crc & 0xFF) ^ (crc >> 8) ^ key_salt)``.
+    """
     if len(plain) != PLAIN_LEN:
         raise ValueError(f"Expected {PLAIN_LEN} bytes, got {len(plain)}")
+    crc = crc16_modbus(plain)
     if k is None:
-        k = random.randint(0, 255)
+        k = derive_wire_key(crc, key_salt)
     wire = bytearray(FRAME_LEN)
     for p_idx, val in enumerate(plain):
         wire[P2W[p_idx]] = perm_b(val) ^ k
-    crc = crc16_modbus(plain)
     wire[128] = crc & 0xFF
     wire[129] = (crc >> 8) & 0xFF
     return bytes(wire)

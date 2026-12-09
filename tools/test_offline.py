@@ -291,6 +291,8 @@ def main() -> None:
     check("fri_rsp hh:mm", (t1.hour, t1.minute), (21, 53))
     check("fri_rsp uptime_min", t1.uptime_minutes, 42522)
     check("fri_rsp round-trip", encode_frame(p1, k1), vec_fri_rsp)
+    check("fri_rsp auto-key round-trip", encode_frame(p1), vec_fri_rsp)
+    check("fri_rsp key salt", protocol.derive_key_salt(vec_fri_rsp, k1), 0xB2)
 
     p2, k2 = decode_frame(vec_sat_req)
     t2 = decode_telemetry(p2)
@@ -304,6 +306,8 @@ def main() -> None:
     check("sat_req flag48", t2.handshake_flag, 0)
     check("sat_req comp37", t2.compressor_freq, 34)
     check("sat_req round-trip", encode_frame(p2, k2), vec_sat_req)
+    check("sat_req auto-key round-trip", encode_frame(p2), vec_sat_req)
+    check("sat_req key salt", protocol.derive_key_salt(vec_sat_req, k2), 0xB2)
 
     p3, k3 = decode_frame(vec_sat_rsp)
     t3 = decode_telemetry(p3)
@@ -314,6 +318,8 @@ def main() -> None:
     check("sat_rsp day_temp", t3.day_temperature, 22.0)
     check("sat_rsp night_temp", t3.night_temperature, 22.0)
     check("sat_rsp round-trip", encode_frame(p3, k3), vec_sat_rsp)
+    check("sat_rsp auto-key round-trip", encode_frame(p3), vec_sat_rsp)
+    check("sat_rsp key salt", protocol.derive_key_salt(vec_sat_rsp, k3), 0xB2)
 
     print("\nbuild_response_plain (thermostat, ACK, basic settings, vacation):")
     # Reproduce exact plaintext of Sat 19:48 RSP from Sat 19:48 REQ!

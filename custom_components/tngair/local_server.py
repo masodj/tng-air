@@ -324,10 +324,12 @@ class TngAirLocalServer:
                 method == "GET"
                 and len(segs) == 4
                 and segs[0].lower() == "api"
-                and segs[1].lower() == "software_eth"
+                and segs[1].lower() in ("software_eth", "software")
             ):
                 if _is_safe_segment(segs[2]) and _is_safe_segment(segs[3]):
-                    resp_bytes = await self._handle_software(segs[2], segs[3])
+                    resp_bytes = await self._handle_software(
+                        segs[1].lower(), segs[2], segs[3]
+                    )
                 else:
                     resp_bytes = build_http11_response(
                         400,
@@ -552,14 +554,17 @@ class TngAirLocalServer:
             )
         return None
 
-    async def _handle_software(self, device_id: str, version: str) -> bytes:
-        """Handle ``GET /api/software_eth/<device_id>/<version>`` safely."""
-        cache_key = f"{device_id}/{version}"
+    async def _handle_software(
+        self, endpoint: str, device_id: str, version: str
+    ) -> bytes:
+        """Handle ``GET /api/software[_eth]/<device_id>/<version>`` safely."""
+        cache_key = f"{endpoint}/{device_id}/{version}"
+        legacy_key = f"{device_id}/{version}"
 
         if self._forwards_to_cloud:
             url = (
                 f"{_format_ip_url(self._cloud_ip, 80)}"
-                f"/api/software_eth/{device_id}/{version}"
+                f"/api/{endpoint}/{device_id}/{version}"
             )
             session = async_get_clientsession(self._hass)
             try:
@@ -583,10 +588,12 @@ class TngAirLocalServer:
                         return build_http11_response(204)
             except (aiohttp.ClientError, asyncio.TimeoutError) as err:
                 _LOGGER.debug(
-                    "Cloud software_eth check failed (%s); checking cache", err
+                    "Cloud %s check failed (%s); checking cache", endpoint, err
                 )
 
-        cached = self._software_cache.get(cache_key)
+        cached = self._software_cache.get(cache_key) or self._software_cache.get(
+            legacy_key
+        )
         if cached and isinstance(cached.get("body_b64"), str):
             try:
                 body = base64.b64decode(cached["body_b64"])

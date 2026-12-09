@@ -34,7 +34,7 @@ from .api import (
     decode_telemetry,
     encode_frame,
 )
-from .api.protocol import HANDSHAKE_CONFIRMED, HANDSHAKE_IDLE
+from .api.protocol import HANDSHAKE_CONFIRMED, HANDSHAKE_IDLE, derive_key_salt
 from .const import (
     CONF_CLOUD_IP,
     CONF_CONNECTION_MODE,
@@ -441,7 +441,8 @@ class TngAirCoordinator(DataUpdateCoordinator[TngAirData]):
         self, device_id: str, raw: bytes
     ) -> tuple[bytes, bool]:
         """Decode an incoming 130B frame, push to HA, and return ``(rsp_raw, forward)``."""
-        req_plain, _ = decode_frame(raw)
+        req_plain, req_k = decode_frame(raw)
+        key_salt = derive_key_salt(raw, req_k)
         telemetry = decode_telemetry(req_plain)
         now_local = dt_util.now() + timedelta(
             minutes=self.diagnostics.time_offset_min
@@ -456,7 +457,7 @@ class TngAirCoordinator(DataUpdateCoordinator[TngAirData]):
                 None,
                 default_pool_temp=DEFAULT_POOL_TEMP,
             )
-            return encode_frame(rsp_plain), True
+            return encode_frame(rsp_plain, key_salt=key_salt), True
         hp_hash, mac = resolved
         meta = self._known_pumps[hp_hash]
         thermostat_id = int(meta.get("thermostat_id") or 1)
@@ -572,7 +573,7 @@ class TngAirCoordinator(DataUpdateCoordinator[TngAirData]):
             )
         )
 
-        return encode_frame(rsp_plain), should_forward
+        return encode_frame(rsp_plain, key_salt=key_salt), should_forward
 
     # --- Cloud polling & auth ---------------------------------------------
 

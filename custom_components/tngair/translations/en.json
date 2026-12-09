@@ -32,13 +32,6 @@
           "enable_https_relay": "Transparent TCP tunnel on port 443 for portal API calls and browsers when tngsmart.cz resolves to the HA host."
         }
       },
-      "wip_warning": {
-        "title": "Warning – work in progress",
-        "description": "This communication mode is not yet fully functional — local telemetry reading works, but sending commands to the heat pump currently does not work in this mode. For working local reading and control, select \"Local Read + Cloud Control\".",
-        "data": {
-          "acknowledge_wip": "I understand that sending commands locally does not work yet"
-        }
-      },
       "local": {
         "title": "Local Server (Local Push / Hybrid)",
         "description": "Starts a local HTTP listener to receive 1-minute frames directly from the heat pump (requires DNS override tngsmart.cz -> Home Assistant IP).",
@@ -73,8 +66,7 @@
     "error": {
       "invalid_auth": "Invalid username or password.",
       "cannot_connect": "Could not connect to tngsmart.cz.",
-      "invalid_ip": "Enter a valid literal IP address (not a hostname).",
-      "must_acknowledge": "You must confirm that you understand to continue."
+      "invalid_ip": "Enter a valid literal IP address (not a hostname)."
     },
     "abort": {
       "already_configured": "This configuration is already added.",
@@ -87,8 +79,8 @@
       "options": {
         "cloud": "Cloud (tngsmart.cz)",
         "local_read_cloud_write": "Local Read + Cloud Control",
-        "hybrid": "Hybrid (Local-First Proxy) - work in progress",
-        "local_offline": "Local Offline (100% no internet) - work in progress"
+        "hybrid": "Hybrid (Local-First Proxy)",
+        "local_offline": "Local Offline (100% no internet)"
       }
     }
   },
@@ -283,13 +275,6 @@
           "enable_https_relay": "Transparent TCP tunnel on port 443 for portal API calls and browsers when tngsmart.cz resolves to the HA host."
         }
       },
-      "wip_warning": {
-        "title": "Warning – work in progress",
-        "description": "This communication mode is not yet fully functional — local telemetry reading works, but sending commands to the heat pump currently does not work in this mode. For working local reading and control, select \"Local Read + Cloud Control\".",
-        "data": {
-          "acknowledge_wip": "I understand that sending commands locally does not work yet"
-        }
-      },
       "local": {
         "title": "Local / Hybrid mode settings",
         "data": {
@@ -306,8 +291,7 @@
     "error": {
       "invalid_auth": "Invalid username or password.",
       "cannot_connect": "Could not connect to tngsmart.cz.",
-      "invalid_ip": "Enter a valid literal IP address (not a hostname).",
-      "must_acknowledge": "You must confirm that you understand to continue."
+      "invalid_ip": "Enter a valid literal IP address (not a hostname)."
     }
   },
   "exceptions": {

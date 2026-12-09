@@ -14,7 +14,7 @@ MIN_SCAN_INTERVAL = 30
 MAX_SCAN_INTERVAL = 1800
 
 MANUFACTURER = "TnG-Air"
-VERSION = "0.7.0"
+VERSION = "0.8.0"
 
 # Connection modes & local/hybrid server configuration.
 CONF_CONNECTION_MODE = "connection_mode"
@@ -28,8 +28,6 @@ CONNECTION_MODES = (
     MODE_HYBRID,
     MODE_LOCAL_OFFLINE,
 )
-WIP_MODES = (MODE_HYBRID, MODE_LOCAL_OFFLINE)
-CONF_ACKNOWLEDGE_WIP = "acknowledge_wip"
 
 CONF_LOCAL_HOST = "local_host"
 DEFAULT_LOCAL_HOST = "0.0.0.0"
